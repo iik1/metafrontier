@@ -9,3 +9,8 @@ docs/
 *.tar.gz
 *.Rcheck/
 Rplots.pdf
+
+# dev/ holds local working files; only its contracts are tracked
+dev/**
+!dev/**/
+!dev/**/CONTEXT.md
