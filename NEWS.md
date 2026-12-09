@@ -43,6 +43,12 @@
   Murphy-Topel correction remain unavailable for spatial fits, and
   neither function supports spatial panel fits yet.
 
+## Bug fixes
+
+- `citation("metafrontier")` reported version 0.2.1. It now gives the R
+  Journal article (doi:10.32614/RJ-2026-055) and a package entry
+  generated from `DESCRIPTION`, so the version stays current.
+
 # metafrontier 0.4.0
 
 ## New features
