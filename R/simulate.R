@@ -398,6 +398,23 @@ simulate_metafrontier <- function(n_groups = 2L,
 #'   \code{attrition = 0} (the default) reproduces legacy balanced
 #'   datasets exactly for the same seed. The realised share of at-risk
 #'   observations dropped is stored in \code{params$attrition_share}.
+#' @param spatial optional list \code{list(rho = , k = 5, sigma_eta =
+#'   0.3, sigma_kappa = 0.2, gamma = 0)} for the spatial panel design of
+#'   Glass, Kenjegalieva, Sickles and Weyman-Jones (2018) in place of
+#'   BC92: firms get random coordinates, \code{W} is the row-standardised
+#'   k-nearest-neighbour matrix within each group, and \eqn{\log y_t =
+#'   (I - \rho W_g)^{-1} (x_t'\beta_g + \bar{x}'\gamma + \kappa + v_t -
+#'   \eta - u_t)}, with a random effect \eqn{\kappa} (standard deviation
+#'   \code{sigma_kappa}), half-normal time-invariant inefficiency
+#'   \eqn{\eta} (\code{sigma_eta}) and half-normal time-varying
+#'   inefficiency \eqn{u_t} (\code{sigma_u}). A non-zero \code{gamma}
+#'   makes the unit effects correlated with the unit means of the
+#'   inputs. \code{eta} is not used and the panel is balanced. The
+#'   result gains the N x N matrix \code{W} (row names are the firm
+#'   ids) and the columns \code{true_eta} and \code{true_te =
+#'   exp(-true_u - true_eta)}; \code{true_tgr} is the gap between the
+#'   long-run frontiers, \code{exp(-tech_gap[g] / (1 - rho))}. Default
+#'   \code{NULL}.
 #'
 #' @return A list with components:
 #'   \describe{
@@ -431,7 +448,8 @@ simulate_panel_metafrontier <- function(n_groups = 2,
                                         sigma_v = 0.2,
                                         eta = 0.05,
                                         seed = NULL,
-                                        attrition = 0) {
+                                        attrition = 0,
+                                        spatial = NULL) {
 
   if (!is.numeric(attrition) || length(attrition) != 1L ||
       is.na(attrition) || attrition < 0 || attrition > 0.5) {
@@ -439,6 +457,16 @@ simulate_panel_metafrontier <- function(n_groups = 2,
   }
 
   if (!is.null(seed)) set.seed(seed)
+
+  if (!is.null(spatial)) {
+    if (attrition > 0) {
+      stop("'spatial' generates a balanced panel; use attrition = 0.",
+           call. = FALSE)
+    }
+    return(.simulate_spatial_panel(n_groups, n_firms_per_group, n_periods,
+                                   beta_meta, tech_gap, sigma_u, sigma_v,
+                                   spatial))
+  }
 
   n_inputs <- length(beta_meta) - 1
   if (is.null(tech_gap)) {
@@ -531,4 +559,95 @@ simulate_panel_metafrontier <- function(n_groups = 2,
   )
 
   list(data = data, params = params)
+}
+
+
+#' Spatial panel DGP of simulate_panel_metafrontier(spatial = )
+#'
+#' log y_t = (I - rho W_g)^-1 (x_t'beta_g + xbar'gamma + kappa + v_t
+#'           - eta - u_t), the random (gamma = 0) or correlated effects
+#' SAR frontier of Glass et al. (2018, Eq. 1).
+#'
+#' @keywords internal
+#' @noRd
+.simulate_spatial_panel <- function(n_groups, n_firms, n_periods, beta_meta,
+                                    tech_gap, sigma_u, sigma_v, spatial) {
+  opt <- list(k = 5L, sigma_eta = 0.3, sigma_kappa = 0.2, gamma = 0)
+  opt[names(spatial)] <- spatial
+  rho <- opt$rho
+  if (is.null(rho)) stop("'spatial$rho' is required.", call. = FALSE)
+
+  n_inputs <- length(beta_meta) - 1L
+  if (is.null(tech_gap)) tech_gap <- seq(0, 0.5, length.out = n_groups)
+  sigma_u <- rep_len(sigma_u, n_groups)
+  gamma <- rep_len(opt$gamma, n_inputs)
+  group_names <- paste0("G", seq_len(n_groups))
+  x_names <- paste0("log_x", seq_len(n_inputs))
+  n_all <- n_groups * n_firms
+  W <- matrix(0, n_all, n_all)
+  frames <- vector("list", n_groups)
+
+  for (j in seq_len(n_groups)) {
+    firms <- paste0(group_names[j], "_F", seq_len(n_firms))
+    # Row-standardised k-nearest-neighbour weights within the group
+    dmat <- as.matrix(stats::dist(matrix(stats::runif(2 * n_firms),
+                                         n_firms, 2)))
+    W_g <- t(apply(dmat, 1, function(r) {
+      w <- numeric(n_firms)
+      w[order(r)[1L + seq_len(opt$k)]] <- 1 / opt$k
+      w
+    }))
+    rows <- (j - 1L) * n_firms + seq_len(n_firms)
+    W[rows, rows] <- W_g
+
+    # Inputs with a unit-specific level, so their unit means vary
+    level <- stats::rnorm(n_firms, 1, 0.3)
+    X <- matrix(level + stats::rnorm(n_firms * n_periods * n_inputs, 0, 0.5),
+                n_firms * n_periods, n_inputs, dimnames = list(NULL, x_names))
+    xbar <- rowsum(X, rep(seq_len(n_firms), n_periods)) / n_periods
+    kappa <- stats::rnorm(n_firms, 0, opt$sigma_kappa)
+    eta <- abs(stats::rnorm(n_firms, 0, opt$sigma_eta))
+    u <- abs(stats::rnorm(n_firms * n_periods, 0, sigma_u[j]))
+    v <- stats::rnorm(n_firms * n_periods, 0, sigma_v)
+
+    # Rows are stacked by period: firm 1..N in period 1, then period 2, ...
+    rhs <- beta_meta[1] - tech_gap[j] + as.numeric(X %*% beta_meta[-1]) +
+      as.numeric(xbar %*% gamma) + kappa + v - eta - u
+    log_y <- solve(diag(n_firms) - rho * W_g, matrix(rhs, n_firms, n_periods))
+
+    frames[[j]] <- data.frame(
+      log_y = as.numeric(log_y),
+      firm = rep(firms, n_periods),
+      year = rep(seq_len(n_periods), each = n_firms),
+      group = group_names[j],
+      X,
+      true_u = u,
+      true_eta = rep(eta, n_periods),
+      true_te = exp(-u - eta),
+      # Gap between the long-run frontiers x'beta / (1 - rho)
+      true_tgr = exp(-tech_gap[j] / (1 - rho)),
+      stringsAsFactors = FALSE
+    )
+  }
+
+  data <- do.call(rbind, frames)
+  rownames(data) <- NULL
+  data$group <- factor(data$group, levels = group_names)
+  ids <- unique(data$firm)
+  dimnames(W) <- list(ids, ids)
+
+  list(
+    data = data,
+    params = list(
+      beta_meta = beta_meta,
+      tech_gap = setNames(tech_gap, group_names),
+      sigma_u = setNames(sigma_u, group_names),
+      sigma_v = sigma_v,
+      n_groups = n_groups,
+      n_firms_per_group = n_firms,
+      n_periods = n_periods,
+      spatial = opt
+    ),
+    W = W
+  )
 }

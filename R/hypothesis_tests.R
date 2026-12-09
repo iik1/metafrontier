@@ -41,7 +41,10 @@
 #' frontier coefficients, \eqn{\sigma_v}, and \eqn{\sigma_u}
 #' (and \eqn{\mu} for truncated-normal). This test requires a
 #' likelihood and is therefore only available for SFA-based
-#' metafrontiers.
+#' metafrontiers. For a cross-sectional spatial fit the pooled model is
+#' a single spatial-autoregressive frontier under the same within-group
+#' weights, so the null also imposes a common \eqn{\rho}; the test is
+#' not available for spatial panel fits.
 #'
 #' \strong{Permutation test (DEA).} DEA has no likelihood, so the
 #' poolability hypothesis is assessed by a permutation test. Under the
@@ -100,19 +103,30 @@ poolability_test <- function(object, B = 199, seed = NULL, ...) {
     stop("Poolability test requires an SFA- or DEA-based metafrontier.",
          call. = FALSE)
   }
-  if (!is.null(object$selection) || !is.null(object$spatial)) {
+  # The first step of a spatial panel fit is a Gaussian likelihood for
+  # skewed errors, so its LR statistic is not chi-squared
+  if (!is.null(object$selection) || !is.null(object$spatial$unit_effects)) {
     stop("poolability_test() is not available for sample-selection or ",
-         "spatial metafrontiers.", call. = FALSE)
+         "spatial panel metafrontiers.", call. = FALSE)
   }
+  dist <- object$group_models[[1]]$dist
+  sign <- if (identical(object$frontier, "cost")) -1 else 1
 
   # Fit a pooled model (single frontier, no groups)
-  pooled <- .fit_sfa_group(
-    formula = object$formula,
-    data = object$data,
-    dist = object$group_models[[1]]$dist,
-    control = list(),
-    sign = if (identical(object$frontier, "cost")) -1 else 1
-  )
+  pooled <- if (is.null(object$spatial)) {
+    .fit_sfa_group(
+      formula = object$formula,
+      data = object$data,
+      dist = dist,
+      control = list(),
+      sign = sign
+    )
+  } else {
+    # Spatial: one SAR frontier under the same within-group weights
+    .fit_sfa_spatial_group(object$formula, object$data,
+                           .block_weights(object), dist, list(),
+                           sign = sign)
+  }
 
   ll_pooled <- pooled$logLik
   ll_groups <- sum(object$logLik_groups)

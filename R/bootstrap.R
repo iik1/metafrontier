@@ -32,6 +32,12 @@
 #' TGR across replicates. Rows dropped from the fit because of missing
 #' values are left out of both bootstraps.
 #'
+#' For a cross-sectional spatial fit only the parametric bootstrap is
+#' available: the weights are held fixed and the response is redrawn
+#' from the reduced form \eqn{(I - \rho_g W_g)^{-1} (x'\beta_g + v -
+#' u)}. Resampling rows would break the weights. Spatial panel fits are
+#' not supported.
+#'
 #' @param object a \code{"metafrontier"} object fitted from
 #'   \code{formula}, \code{data} and \code{group}. Metafrontiers built
 #'   from pre-fitted \code{models} are not supported, because the group
@@ -125,9 +131,15 @@ boot_tgr <- function(object, R = 999,
   }
   # Replicates would need to redraw selection as well as the frontier,
   # and the number of selected rows would vary across replicates; the
-  # resamplers ignore the spatial lag
-  if (!is.null(object$selection) || !is.null(object$spatial)) {
+  # parametric resampler does not draw the unit effects of a spatial
+  # panel
+  if (!is.null(object$selection) || !is.null(object$spatial$unit_effects)) {
     stop("boot_tgr() is not available for sample-selection or spatial ",
+         "panel metafrontiers.", call. = FALSE)
+  }
+  # Resampling rows would break the spatial weights
+  if (!is.null(object$spatial) && type == "nonparametric") {
+    stop("Only the parametric bootstrap is available for spatial ",
          "metafrontiers.", call. = FALSE)
   }
 
@@ -346,6 +358,8 @@ boot_tgr <- function(object, R = 999,
     } else "lp",
     engine = if (!is.null(object$engine)) object$engine else "internal",
     frontier = if (!is.null(object$frontier)) object$frontier else "production",
+    # Spatial fits keep their within-group weights
+    spatial = if (!is.null(object$spatial)) list(W = .block_weights(object)),
     ...
   )
 
@@ -409,6 +423,10 @@ boot_tgr <- function(object, R = 999,
     fitted_g <- gm$fitted
     sign_g <- if (is.null(gm$sign)) 1 else gm$sign
     boot_y[idx] <- fitted_g + v_new - sign_g * u_new
+    # Spatial: the response solves y = rho W y + x'beta + v - u
+    if (!is.null(gm$W)) {
+      boot_y[idx] <- solve(diag(n_g) - gm$rho * gm$W, boot_y[idx])
+    }
   }
 
   # Replace response in data

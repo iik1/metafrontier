@@ -107,7 +107,7 @@
 
 
 # Validate and convert a spatial weights matrix for n observations
-.spatial_weights <- function(W, n) {
+.spatial_weights <- function(W, n, n_label = "nrow(data)") {
   if (inherits(W, "listw")) {
     if (!requireNamespace("spdep", quietly = TRUE)) {
       stop("Package 'spdep' is required for 'listw' weights.", call. = FALSE)
@@ -116,12 +116,26 @@
   }
   W <- as.matrix(W)
   if (!is.numeric(W) || nrow(W) != n || ncol(W) != n) {
-    stop("'spatial$W' must be a numeric n x n matrix with n = nrow(data) ",
-         "= ", n, ".", call. = FALSE)
+    stop("'spatial$W' must be a numeric n x n matrix with n = ", n_label,
+         " = ", n, ".", call. = FALSE)
   }
   if (anyNA(W)) stop("'spatial$W' contains missing values.", call. = FALSE)
   if (any(diag(W) != 0)) {
     stop("'spatial$W' must have a zero diagonal.", call. = FALSE)
   }
   unname(W)
+}
+
+
+# Block-diagonal n x n weights of a cross-sectional spatial fit, in the
+# row order of its data, from the within-group matrices of the group
+# models (already row-standardised if that was asked for)
+.block_weights <- function(object) {
+  n <- length(object$group_vec)
+  W <- matrix(0, n, n)
+  for (g in object$groups) {
+    idx <- which(object$group_vec == g)
+    W[idx, idx] <- object$group_models[[g]]$W
+  }
+  W
 }

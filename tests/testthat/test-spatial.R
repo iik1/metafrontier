@@ -80,9 +80,50 @@ test_that("invalid weights and unsupported combinations fail loudly", {
                "spatial")
   fit <- metafrontier(f, data = d, group = "group",
                       spatial = list(W = W), meta_type = "stochastic")
-  expect_error(boot_tgr(fit, R = 5, progress = FALSE), "spatial")
+  expect_error(boot_tgr(fit, R = 5, type = "nonparametric",
+                        progress = FALSE), "parametric")
   expect_error(vcov(fit, correction = "murphy-topel"), "spatial")
-  expect_error(poolability_test(fit), "spatial")
+})
+
+test_that("the parametric bootstrap redraws spatial fits from the reduced form", {
+  fit <- metafrontier(log_y ~ log_x1 + log_x2, data = sp2$data,
+                      group = "group", spatial = list(W = sp2$W))
+  # The block weights rebuilt from the group models are the ones supplied
+  expect_equal(.block_weights(fit), sp2$W)
+  # A redrawn response carries the spatial lag: with no noise and no
+  # inefficiency it is (I - rho W)^-1 x'beta
+  quiet <- fit
+  for (g in quiet$groups) {
+    quiet$group_models[[g]]$sigma_v <- 0
+    quiet$group_models[[g]]$sigma_u <- 0
+  }
+  y_star <- .parametric_resample(quiet, quiet$data, quiet$group_vec)$log_y
+  g1 <- which(fit$group_vec == "G1")
+  gm <- fit$group_models$G1
+  expect_equal(y_star[g1],
+               as.numeric(solve(diag(length(g1)) - gm$rho * gm$W, gm$fitted)))
+
+  boot <- boot_tgr(fit, R = 4, seed = 1, progress = FALSE)
+  expect_s3_class(boot, "boot_tgr")
+  expect_equal(boot$R_effective, 4)
+  expect_equal(dim(boot$tgr_boot), c(4L, nrow(sp2$data)))
+  expect_true(all(boot$tgr_boot > 0 & boot$tgr_boot <= 1))
+})
+
+test_that("the poolability test pools spatial fits under the same weights", {
+  skip_on_cran()
+  sim <- simulate_metafrontier(n_groups = 2, n_per_group = 200,
+                               tech_gap = c(0, 0.5), sigma_v = 0.1,
+                               seed = 4, spatial = list(rho = 0.4, k = 5))
+  fit <- metafrontier(log_y ~ log_x1 + log_x2, data = sim$data,
+                      group = "group", spatial = list(W = sim$W))
+  pt <- poolability_test(fit)
+  expect_s3_class(pt, "htest")
+  # Two groups, each with 3 frontier coefficients, 2 variances and rho
+  expect_equal(unname(pt$parameter), 6)
+  expect_equal(pt$ll_groups, sum(fit$logLik_groups))
+  expect_gt(pt$statistic, 0)
+  expect_lt(pt$p.value, 0.01)
 })
 
 test_that("rows dropped for missing values are dropped from W too", {

@@ -82,12 +82,14 @@ cannot be used here; use the formula interface with
 \item{panel}{an optional list with components \code{id} and
 \code{time} naming the panel identifier and time columns in
 \code{data}. When non-NULL, panel SFA models (BC92/BC95) are
-used at the group level.}
+used at the group level, or, together with \code{spatial}, the
+spatial panel frontier described there.}
 
 \item{panel_dist}{character. Panel SFA model: \code{"bc92"}
 (Battese and Coelli 1992, time-varying inefficiency, default)
 or \code{"bc95"} (Battese and Coelli 1995, observation-specific
-mean). Only used when \code{panel} is non-NULL.}
+mean). Only used when \code{panel} is non-NULL and \code{spatial}
+is \code{NULL}.}
 
 \item{type}{character. For DEA: \code{"radial"} (default) for
 standard radial DEA, \code{"directional"} for directional
@@ -164,23 +166,52 @@ Half-normal or exponential inefficiency; cross-sectional SFA with
 the internal engine only.}
 
 \item{spatial}{an optional list \code{list(W = , row_standardise =
-FALSE)}. \code{W} is an n x n spatial weights matrix
-for the rows of \code{data} (a matrix, a \pkg{Matrix} matrix or an
-\pkg{spdep} \code{listw} object) with a zero diagonal. Each group
-frontier is then the spatial-autoregressive stochastic frontier
-\eqn{y = \rho_g W_g y + x'\beta_g + v - u} (Glass, Kenjegalieva and
-Sickles, 2016), where \eqn{W_g} is the block of \code{W} for the
-group's own units (re-row-standardised when \code{row_standardise =
-TRUE}), so spillovers between groups are excluded. Each group model
-reports \code{rho} and the direct, indirect and total input effects
-(\code{effects}). The metafrontier envelops the long-run group
-frontiers \eqn{m_g x'\beta_g}, with \eqn{m_g} the mean row sum of
-\eqn{(I - \rho_g W_g)^{-1}} (\eqn{1 / (1 - \rho_g)} for
-row-standardised weights): with row-standardised weights the
-intercept and \eqn{\rho_g} are nearly collinear, so the direct
-technology \eqn{x'\beta_g} is poorly determined while the long-run
-frontier is not. Cross-sectional SFA without
-inefficiency determinants, internal engine only.}
+  FALSE)}. \code{W} is an n x n spatial weights matrix
+  for the rows of \code{data} (a matrix, a \pkg{Matrix} matrix or an
+  \pkg{spdep} \code{listw} object) with a zero diagonal. Each group
+  frontier is then the spatial-autoregressive stochastic frontier
+  \eqn{y = \rho_g W_g y + x'\beta_g + v - u} (Glass, Kenjegalieva and
+  Sickles, 2016), where \eqn{W_g} is the block of \code{W} for the
+  group's own units (re-row-standardised when \code{row_standardise =
+  TRUE}), so spillovers between groups are excluded. Each group model
+  reports \code{rho} and the direct, indirect and total input effects
+  (\code{effects}). The metafrontier envelops the long-run group
+  frontiers \eqn{m_g x'\beta_g}, with \eqn{m_g} the mean row sum of
+  \eqn{(I - \rho_g W_g)^{-1}} (\eqn{1 / (1 - \rho_g)} for
+  row-standardised weights): with row-standardised weights the
+  intercept and \eqn{\rho_g} are nearly collinear, so the direct
+  technology \eqn{x'\beta_g} is poorly determined while the long-run
+  frontier is not. SFA without inefficiency determinants, internal
+  engine only. \code{\link{spatial_efficiencies}} gives the direct,
+  indirect and total efficiencies of the reduced form.
+
+  With \code{panel}, \code{W} is instead N x N for the N panel units
+  (matched to the units by its row names or, without row names, in
+  the order in which the units first appear in \code{data}), and
+  each group frontier is the spatial-autoregressive frontier with
+  unit effects and two inefficiency terms of Glass, Kenjegalieva,
+  Sickles and Weyman-Jones (2018),
+  \eqn{y_{it} = \alpha + x_{it}'\beta_g + \rho_g \sum_j w_{ij} y_{jt}
+  + \bar{x}_i'\gamma_g + \kappa_i + v_{it} - \eta_i - u_{it}},
+  with a normal random effect \eqn{\kappa_i}, half-normal
+  time-invariant inefficiency \eqn{\eta_i} and half-normal
+  time-varying inefficiency \eqn{u_{it}}. The list takes a further
+  element \code{unit_effects}: \code{"random"} (default) omits
+  \eqn{\bar{x}_i'\gamma_g}; \code{"correlated"} includes the unit
+  means of the time-varying regressors, which allows the unit effects
+  to be correlated with the regressors. Estimation follows their
+  three steps: maximum likelihood for the random effects SAR model,
+  then a split of the time-varying and of the time-invariant
+  residual into noise and inefficiency. Each group model reports
+  \code{theta}, \code{gamma}, \code{sigma_v}, \code{sigma_u},
+  \code{sigma_kappa}, \code{sigma_eta}, and the net time-varying and
+  time-invariant efficiencies (\code{efficiency_varying},
+  \code{efficiency_invariant}); the group efficiency is their
+  product, the gross time-varying efficiency. The log-likelihood and
+  the standard errors are those of the first step, so the standard
+  error of the intercept ignores the estimated inefficiency means
+  added to it. Needs a balanced panel, an intercept and
+  \code{dist = "hnormal"}; each unit must stay in one group.}
 
 \item{...}{additional arguments passed to the group-level
 estimation functions.}
@@ -321,6 +352,11 @@ Glass, A.J., Kenjegalieva, K. and Sickles, R.C. (2016). A spatial
 autoregressive stochastic frontier model for panel data with
 asymmetric efficiency spillovers. \emph{Journal of Econometrics},
 190(2), 289--300. \doi{10.1016/j.jeconom.2015.06.011}
+
+Glass, A.J., Kenjegalieva, K., Sickles, R.C. and Weyman-Jones, T.
+(2018). The spatial efficiency multiplier and common correlated
+effects in a spatial autoregressive stochastic frontier model.
+Working paper.
 
 LeSage, J. and Pace, R.K. (2009). \emph{Introduction to Spatial
 Econometrics}. CRC Press.

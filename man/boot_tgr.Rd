@@ -101,6 +101,12 @@ Group-level intervals are percentile intervals of the within-group
 mean (\code{ci_group}) and median (\code{ci_group_median}) of the
 TGR across replicates. Rows dropped from the fit because of missing
 values are left out of both bootstraps.
+
+For a cross-sectional spatial fit only the parametric bootstrap is
+available: the weights are held fixed and the response is redrawn
+from the reduced form \eqn{(I - \rho_g W_g)^{-1} (x'\beta_g + v -
+u)}. Resampling rows would break the weights. Spatial panel fits are
+not supported.
 }
 \examples{
 \donttest{
