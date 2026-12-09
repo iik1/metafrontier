@@ -14,7 +14,8 @@ simulate_panel_metafrontier(
   sigma_v = 0.2,
   eta = 0.05,
   seed = NULL,
-  attrition = 0
+  attrition = 0,
+  spatial = NULL
 )
 }
 \arguments{
@@ -44,6 +45,24 @@ attrition draws are made after all other random numbers, so
 \code{attrition = 0} (the default) reproduces legacy balanced
 datasets exactly for the same seed. The realised share of at-risk
 observations dropped is stored in \code{params$attrition_share}.}
+
+\item{spatial}{optional list \code{list(rho = , k = 5, sigma_eta =
+0.3, sigma_kappa = 0.2, gamma = 0)} for the spatial panel design of
+Glass, Kenjegalieva, Sickles and Weyman-Jones (2018) in place of
+BC92: firms get random coordinates, \code{W} is the row-standardised
+k-nearest-neighbour matrix within each group, and \eqn{\log y_t =
+(I - \rho W_g)^{-1} (x_t'\beta_g + \bar{x}'\gamma + \kappa + v_t -
+\eta - u_t)}, with a random effect \eqn{\kappa} (standard deviation
+\code{sigma_kappa}), half-normal time-invariant inefficiency
+\eqn{\eta} (\code{sigma_eta}) and half-normal time-varying
+inefficiency \eqn{u_t} (\code{sigma_u}). A non-zero \code{gamma}
+makes the unit effects correlated with the unit means of the
+inputs. \code{eta} is not used and the panel is balanced. The
+result gains the N x N matrix \code{W} (row names are the firm
+ids) and the columns \code{true_eta} and \code{true_te =
+exp(-true_u - true_eta)}; \code{true_tgr} is the gap between the
+long-run frontiers, \code{exp(-tech_gap[g] / (1 - rho))}. Default
+\code{NULL}.}
 }
 \value{
 A list with components:

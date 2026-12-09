@@ -1,3 +1,48 @@
+# metafrontier (development version)
+
+## New features
+
+- Spatial panel metafrontier: `metafrontier(spatial = list(W = ),
+  panel = list(id = , time = ))` estimates each group frontier as the
+  spatial-autoregressive frontier with unit effects and two inefficiency
+  terms of Glass, Kenjegalieva, Sickles and Weyman-Jones (2018),
+  y_it = alpha + x_it'beta + rho sum_j w_ij y_jt + xbar_i'gamma +
+  kappa_i + v_it - eta_i - u_it, with a normal random effect kappa_i,
+  half-normal time-invariant inefficiency eta_i and half-normal
+  time-varying inefficiency u_it. `unit_effects = "random"` (default)
+  omits xbar_i'gamma; `"correlated"` includes the unit means of the
+  time-varying regressors. Estimation follows their three steps: maximum
+  likelihood for the random effects SAR model on quasi-demeaned data
+  (rho and the quasi-demeaning weight theta profiled, log-Jacobian from
+  the eigenvalues of W), then a split of the time-varying and of the
+  time-invariant residual into noise and inefficiency. W is N x N for
+  the panel units, matched by row names, and restricted to each group's
+  own units. Each group model reports the net time-varying and
+  time-invariant efficiencies; the group efficiency is their product.
+  The metafrontier is built on the long-run group frontiers, as for
+  cross-sectional spatial fits. Works with `frontier = "cost"` and both
+  metafrontier types. Needs a balanced panel and half-normal
+  inefficiency. `simulate_panel_metafrontier(spatial = list(rho = ))`
+  generates data from this model.
+
+- Spatial efficiency multiplier: `spatial_efficiencies()` carries the
+  group efficiencies of a spatial fit (cross-sectional or panel) through
+  (I - rho W)^-1 to give the direct, indirect and total efficiencies of
+  the reduced form (Glass et al., 2018), separately for the spillovers a
+  unit imports and exports, in absolute terms and relative to the best
+  unit in each group and period (Glass, Kenjegalieva and Sickles, 2016).
+  `max_order` partitions them by the order of the neighbours they pass
+  through.
+
+- Inference for cross-sectional spatial fits: `poolability_test()` now
+  tests them against a single spatial-autoregressive frontier under the
+  same within-group weights (the null includes a common rho), and
+  `boot_tgr(type = "parametric")` redraws the response from the reduced
+  form (I - rho W)^-1 (x'beta + v - u) with the weights held fixed.
+  Both stopped with an error in 0.4.0. Case resampling and the
+  Murphy-Topel correction remain unavailable for spatial fits, and
+  neither function supports spatial panel fits yet.
+
 # metafrontier 0.4.0
 
 ## New features

@@ -49,11 +49,13 @@
 #' @param panel an optional list with components \code{id} and
 #'   \code{time} naming the panel identifier and time columns in
 #'   \code{data}. When non-NULL, panel SFA models (BC92/BC95) are
-#'   used at the group level.
+#'   used at the group level, or, together with \code{spatial}, the
+#'   spatial panel frontier described there.
 #' @param panel_dist character. Panel SFA model: \code{"bc92"}
 #'   (Battese and Coelli 1992, time-varying inefficiency, default)
 #'   or \code{"bc95"} (Battese and Coelli 1995, observation-specific
-#'   mean). Only used when \code{panel} is non-NULL.
+#'   mean). Only used when \code{panel} is non-NULL and \code{spatial}
+#'   is \code{NULL}.
 #' @param type character. For DEA: \code{"radial"} (default) for
 #'   standard radial DEA, \code{"directional"} for directional
 #'   distance functions, or \code{"hyperbolic"} for hyperbolic
@@ -135,8 +137,37 @@
 #'   row-standardised weights): with row-standardised weights the
 #'   intercept and \eqn{\rho_g} are nearly collinear, so the direct
 #'   technology \eqn{x'\beta_g} is poorly determined while the long-run
-#'   frontier is not. Cross-sectional SFA without
-#'   inefficiency determinants, internal engine only.
+#'   frontier is not. SFA without inefficiency determinants, internal
+#'   engine only. \code{\link{spatial_efficiencies}} gives the direct,
+#'   indirect and total efficiencies of the reduced form.
+#'
+#'   With \code{panel}, \code{W} is instead N x N for the N panel units
+#'   (matched to the units by its row names or, without row names, in
+#'   the order in which the units first appear in \code{data}), and
+#'   each group frontier is the spatial-autoregressive frontier with
+#'   unit effects and two inefficiency terms of Glass, Kenjegalieva,
+#'   Sickles and Weyman-Jones (2018),
+#'   \eqn{y_{it} = \alpha + x_{it}'\beta_g + \rho_g \sum_j w_{ij} y_{jt}
+#'   + \bar{x}_i'\gamma_g + \kappa_i + v_{it} - \eta_i - u_{it}},
+#'   with a normal random effect \eqn{\kappa_i}, half-normal
+#'   time-invariant inefficiency \eqn{\eta_i} and half-normal
+#'   time-varying inefficiency \eqn{u_{it}}. The list takes a further
+#'   element \code{unit_effects}: \code{"random"} (default) omits
+#'   \eqn{\bar{x}_i'\gamma_g}; \code{"correlated"} includes the unit
+#'   means of the time-varying regressors, which allows the unit effects
+#'   to be correlated with the regressors. Estimation follows their
+#'   three steps: maximum likelihood for the random effects SAR model,
+#'   then a split of the time-varying and of the time-invariant
+#'   residual into noise and inefficiency. Each group model reports
+#'   \code{theta}, \code{gamma}, \code{sigma_v}, \code{sigma_u},
+#'   \code{sigma_kappa}, \code{sigma_eta}, and the net time-varying and
+#'   time-invariant efficiencies (\code{efficiency_varying},
+#'   \code{efficiency_invariant}); the group efficiency is their
+#'   product, the gross time-varying efficiency. The log-likelihood and
+#'   the standard errors are those of the first step, so the standard
+#'   error of the intercept ignores the estimated inefficiency means
+#'   added to it. Needs a balanced panel, an intercept and
+#'   \code{dist = "hnormal"}; each unit must stay in one group.
 #' @param ... additional arguments passed to the group-level
 #'   estimation functions.
 #'
@@ -251,6 +282,11 @@
 #' asymmetric efficiency spillovers. \emph{Journal of Econometrics},
 #' 190(2), 289--300. \doi{10.1016/j.jeconom.2015.06.011}
 #'
+#' Glass, A.J., Kenjegalieva, K., Sickles, R.C. and Weyman-Jones, T.
+#' (2018). The spatial efficiency multiplier and common correlated
+#' effects in a spatial autoregressive stochastic frontier model.
+#' Working paper.
+#'
 #' LeSage, J. and Pace, R.K. (2009). \emph{Introduction to Spatial
 #' Econometrics}. CRC Press.
 #'
@@ -359,17 +395,35 @@ metafrontier <- function(formula = NULL,
          call. = FALSE)
   }
   if (!is.null(spatial)) {
-    if (method != "sfa" || !is.null(panel) || !is.null(selection) ||
+    if (method != "sfa" || !is.null(selection) ||
         engine != "internal" || !is.null(models)) {
-      stop("'spatial' is available for cross-sectional SFA with the ",
-           "internal engine and the formula interface only, without ",
-           "'selection'.", call. = FALSE)
+      stop("'spatial' is available for SFA with the internal engine ",
+           "and the formula interface only, without 'selection'.",
+           call. = FALSE)
     }
     if (length(Formula::Formula(formula))[2] > 1L) {
       stop("'spatial' does not support inefficiency determinants.",
            call. = FALSE)
     }
-    spatial$W <- .spatial_weights(spatial$W, nrow(data))
+    if (is.null(panel)) {
+      spatial$W <- .spatial_weights(spatial$W, nrow(data))
+    } else {
+      # Panel: W is N x N for the units, and the group frontiers are
+      # random or correlated effects SAR frontiers
+      if (dist != "hnormal") {
+        stop("Spatial panel frontiers support dist = \"hnormal\" only.",
+             call. = FALSE)
+      }
+      if (!all(c(panel$id, panel$time) %in% names(data))) {
+        stop("Panel columns '", panel$id, "' and/or '", panel$time,
+             "' not found in data.", call. = FALSE)
+      }
+      spatial$unit_effects <- match.arg(spatial$unit_effects,
+                                        c("random", "correlated"))
+      spatial$W <- .spatial_panel_weights(
+        spatial$W, unique(as.character(data[[panel$id]]))
+      )
+    }
   }
   if (objective == "qp" && (method != "sfa" ||
                             meta_type != "deterministic")) {
@@ -425,7 +479,10 @@ metafrontier <- function(formula = NULL,
   result$engine <- engine
   result$frontier <- frontier
   result$selection <- selection
-  if (!is.null(spatial)) result$spatial <- spatial["row_standardise"]
+  if (!is.null(spatial)) {
+    result$spatial <- spatial[intersect(c("row_standardise", "unit_effects"),
+                                        names(spatial))]
+  }
   if (method == "sfa") {
     result$estimator <- estimator
     if (meta_type == "deterministic") result$objective <- objective
@@ -501,10 +558,21 @@ metafrontier <- function(formula = NULL,
     if (is.matrix(direction) && nrow(direction) == length(keep)) {
       direction <- direction[keep, , drop = FALSE]
     }
-    if (!is.null(spatial)) spatial$W <- spatial$W[keep, keep, drop = FALSE]
+    # Cross-section: W has one row per observation. Panel W is by unit,
+    # and a dropped row is caught by the balance check of the fitter
+    if (!is.null(spatial) && is.null(panel)) {
+      spatial$W <- spatial$W[keep, keep, drop = FALSE]
+    }
   }
 
   group_vec <- droplevels(as.factor(group_vec))
+  if (!is.null(spatial) && !is.null(panel)) {
+    unit_id <- as.character(data[[panel$id]])
+    if (any(tapply(as.character(group_vec), unit_id,
+                   function(z) length(unique(z))) > 1L)) {
+      stop("Each panel unit must belong to a single group.", call. = FALSE)
+    }
+  }
   group_levels <- levels(group_vec)
   n_groups <- length(group_levels)
 
@@ -530,6 +598,18 @@ metafrontier <- function(formula = NULL,
       if (engine %in% c("sfaR", "frontier")) {
         group_models[[g]] <- .fit_sfa_group_external(
           f, data_g, dist, engine, estimator, sign = sign
+        )
+      } else if (!is.null(spatial) && !is.null(panel)) {
+        # Within-group weights only, as in the cross-sectional case below
+        units_g <- unique(unit_id[idx])
+        W_g <- spatial$W[units_g, units_g, drop = FALSE]
+        if (isTRUE(spatial$row_standardise)) {
+          rs <- rowSums(W_g)
+          W_g[rs > 0, ] <- W_g[rs > 0, , drop = FALSE] / rs[rs > 0]
+        }
+        group_models[[g]] <- .fit_sfa_spatial_panel_group(
+          f, data_g, W_g, panel, spatial$unit_effects,
+          estimator = estimator, sign = sign
         )
       } else if (!is.null(panel)) {
         group_models[[g]] <- .fit_sfa_panel_group(

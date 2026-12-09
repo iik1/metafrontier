@@ -53,7 +53,10 @@ distributional parameters, this equals
 frontier coefficients, \eqn{\sigma_v}, and \eqn{\sigma_u}
 (and \eqn{\mu} for truncated-normal). This test requires a
 likelihood and is therefore only available for SFA-based
-metafrontiers.
+metafrontiers. For a cross-sectional spatial fit the pooled model is
+a single spatial-autoregressive frontier under the same within-group
+weights, so the null also imposes a common \eqn{\rho}; the test is
+not available for spatial panel fits.
 
 \strong{Permutation test (DEA).} DEA has no likelihood, so the
 poolability hypothesis is assessed by a permutation test. Under the
